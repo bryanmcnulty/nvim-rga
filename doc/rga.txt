@@ -1,0 +1,29 @@
+*rga.txt*  Search PDFs, Office documents, archives and more with ripgrep-all
+
+A live-grep snacks.nvim picker backed by ripgrep-all. Requires Neovim 0.10+,
+snacks.nvim and `rga`/`rga-preproc` on $PATH. Check with `:checkhealth rga`.
+
+Text matches are previewed and opened like the normal grep picker. For files
+rga converts (PDF, docx, HTML, archives, ...) the preview shows the converted
+text and confirming opens the file with |vim.ui.open()|, since the match's
+line number refers to the converted text.
+
+                                                                        *:Rga*
+:Rga [{query}]          Open the picker, searching for {query} if given.
+
+                                                                 *rga.setup()*
+require("rga").setup([{opts}])
+    Set default snacks picker options (any grep option works), e.g. >lua
+    require("rga").setup({ hidden = true, args = { "--rga-adapters=+mail" } })
+<
+                                                                   *rga.rga()*
+require("rga").rga([{opts}])
+    Open the picker. {opts} are snacks picker options for this call.
+
+                                                               *rga-encoding*
+Like ripgrep, files with a UTF-8 or UTF-16 byte order mark are searched and
+previewed as decoded text. Other encodings (Latin-1, ...) are searched as raw
+bytes. UTF-16 without a BOM is skipped as binary; forcing it with `-E` is not
+supported.
+
+ vim:tw=78:ts=8:ft=help:norl:
