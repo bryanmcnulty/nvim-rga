@@ -13,12 +13,29 @@ line number refers to the converted text.
 
                                                                  *rga.setup()*
 require("rga").setup([{opts}])
-    Set default snacks picker options (any grep option works), e.g. >lua
-    require("rga").setup({ hidden = true, args = { "--rga-adapters=+mail" } })
+    Set default options: snacks picker options (any grep option works) and
+    |rga-options|, e.g. >lua
+    require("rga").setup({ hidden = true, adapters = { "+mail" } })
 <
                                                                    *rga.rga()*
 require("rga").rga([{opts}])
-    Open the picker. {opts} are snacks picker options for this call.
+    Open the picker. {opts} are snacks picker options and
+    |rga-options| for this call; they override those from |rga.setup()|.
+
+                                                               *rga-options*
+Options that map to ripgrep-all flags. They are used for searching and for the
+converted-file preview.
+
+    accurate     boolean   `--rga-accurate`: match files by mime type instead
+                           of extension (slower).
+    nocache      boolean   `--rga-no-cache`: don't cache extracted text.
+    adapters     string[]  `--rga-adapters=a,b`: adapters to use, in
+                           descending priority. "+name" adds one, "-name"
+                           removes one.
+    config_file  string    `--rga-config-file=`: ripgrep-all config file. `~`
+                           is expanded.
+
+Other rga flags can be given with the snacks `args` option.
 
                                                                *rga-encoding*
 Like ripgrep, files with a UTF-8 or UTF-16 byte order mark are searched and
