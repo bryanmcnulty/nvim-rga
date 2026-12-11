@@ -60,11 +60,34 @@ opts = {
 
 The flags are used for both searching and the converted-file preview. Other rga flags can
 still be passed through snacks' `args`, e.g. `args = { "--rga-max-archive-recursion=3" }`.
+They are added after the flags above. Don't set the same flag both ways: rga rejects a
+repeated `--rga-adapters`, for example.
+
+The picker defaults to `regex = true` and `live = true`, like snacks' grep: the query is a
+regex, re-run as you type. Override either per call, e.g. `rga({ regex = false })` for a
+literal search.
+
+`setup()` is optional, and Lazy.nvim calls it with `opts` for you. Calling it again replaces
+the previous defaults rather than merging with them.
 
 ## Usage
 
 `:Rga [query]` or `require("rga").rga(opts)`, where `opts` are snacks picker and rga options.
 See `:help rga` and `:checkhealth rga`.
+
+[`examples/lazyvim-spec.lua`](examples/lazyvim-spec.lua) is a fuller LazyVim spec, including a
+visual-mode mapping that searches the selection literally.
+
+### Text vs. converted matches
+
+The plugin decides per match whether rga found it in the file itself or in text an adapter
+extracted (PDF, docx, archives, ...). It reads the file at the match's line number and checks
+whether the matched text is there. If it is, the match is text: it is previewed in place and
+confirming jumps to it. Otherwise it is converted: the preview shows `rga-preproc` output and
+confirming opens the file with `vim.ui.open()`.
+
+If a text file changes after the search so that the matched line moves, that match is treated
+as converted. Search again to refresh.
 
 ## Tests
 

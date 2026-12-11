@@ -16,12 +16,17 @@ require("rga").setup([{opts}])
     Set default options: snacks picker options (any grep option works) and
     |rga-options|, e.g. >lua
     require("rga").setup({ hidden = true, adapters = { "+mail" } })
-<
+<   Optional; lazy.nvim calls it with the plugin spec's `opts`. Calling it
+    again replaces the previous defaults rather than merging with them.
+
                                                                    *rga.rga()*
 require("rga").rga([{opts}])
     Open the picker. {opts} are snacks picker options and
     |rga-options| for this call; they override those from |rga.setup()|.
-
+    Like snacks' grep, the picker defaults to `regex = true` (the query is a
+    regex) and `live = true` (re-run as you type). For a literal search: >lua
+    require("rga").rga({ regex = false })
+<
                                                                *rga-options*
 Options that map to ripgrep-all flags. They are used for searching and for the
 converted-file preview.
@@ -35,7 +40,24 @@ converted-file preview.
     config_file  string    `--rga-config-file=`: ripgrep-all config file. `~`
                            is expanded.
 
-Other rga flags can be given with the snacks `args` option.
+Other rga flags can be given with the snacks `args` option. They are added
+after the flags above. Don't set the same flag both ways: rga rejects a
+repeated `--rga-adapters`, for example.
+
+                                                                   *rga-kind*
+Each match is classified when it is first previewed or confirmed. The plugin
+reads the file at the match's line number and checks whether the matched text
+is there:
+
+    text        Found in the file: previewed in place, confirm jumps to it.
+    decoded     Found, but the file has a UTF-8/UTF-16 BOM: previewed as
+                decoded text, confirm jumps to it. See |rga-encoding|.
+    converted   Not found, so an rga adapter extracted it (PDF, docx,
+                archive, ...): previewed as `rga-preproc` output, confirm
+                opens the file with |vim.ui.open()|.
+
+If a text file changes after the search so that the matched line moves, that
+match is treated as converted. Search again to refresh.
 
                                                                *rga-encoding*
 Like ripgrep, files with a UTF-8 or UTF-16 byte order mark are searched and
