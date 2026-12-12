@@ -7,8 +7,9 @@ local M = {}
 ---@field accurate boolean? `--rga-accurate`: match files by mime type instead of extension (slower)
 ---@field nocache boolean? `--rga-no-cache`: don't cache extracted text
 ---@field adapters string[]? `--rga-adapters`: adapters to use, in descending priority. "+name" adds one, "-name" removes one
----@field config_file string? `--rga-config-file`: ripgrep-all config file, `~` is expanded
----@field rga_args string[]? Internal: the flags above as rga arguments, set by `rga()`
+---@field conf string? `--rga-config-file`: ripgrep-all config file
+---@field names boolean? Also match the search against file and directory paths (toggle: `<a-n>`)
+---@field _args string[]? Internal: the flags above as rga arguments, set by `rga()`
 
 ---How a match relates to the file on disk, see `kind()`
 ---@alias Rga.Kind
@@ -30,7 +31,7 @@ local function rga_args(o)
 		o.accurate and "--rga-accurate" or false,
 		o.nocache and "--rga-no-cache" or false,
 		o.adapters and #o.adapters > 0 and "--rga-adapters=" .. table.concat(o.adapters, ",") or false,
-		o.config_file and "--rga-config-file=" .. vim.fn.expand(o.config_file) or false,
+		o.conf and "--rga-config-file=" .. vim.fn.expand(o.conf) or false,
 	})
 end
 
@@ -82,8 +83,14 @@ end
 local function kind(item)
 	if not item.rga_kind then
 		local util = require("snacks").picker.util
+		local path = util.path(item) or ""
+		if not item.pos then -- a file name match: classify the file itself
+			local lines, bom = read(path, 1)
+			item.rga_kind = not lines and "converted" or bom and "decoded" or "text"
+			return item.rga_kind
+		end
 		util.resolve(item) -- sets item.line
-		local lines, bom = read(util.path(item) or "", item.pos[1])
+		local lines, bom = read(path, item.pos[1])
 		local line = lines and lines[item.pos[1]]
 		-- prefix only: rga truncates long lines
 		local found = line and vim.startswith(line, item.line:sub(1, 100))
@@ -102,7 +109,104 @@ local function show(ctx, lines, ft)
 	ctx.preview:loc()
 end
 
+---Run `cmd` from inside a finder's async task and return its stdout.
+---The process is killed if the task is aborted (e.g. the search changed).
+---@async
+---@param cmd string[]
+---@param opts vim.SystemOpts
+---@return string
+local function run(cmd, opts)
+	local task = assert(require("snacks.picker.util.async").running(), "not in an async task")
+	local out ---@type vim.SystemCompleted?
+	local proc = vim.system(cmd, opts, function(o)
+		out = o
+		task:resume()
+	end)
+	task:on("abort", function()
+		pcall(proc.kill, proc, "sigterm")
+	end)
+	while not out do
+		task:suspend()
+	end
+	return out.stdout or ""
+end
+
+---`v` as a list: snacks options like `glob` and `ft` take a string or a list.
+---@param v string|string[]|nil
+---@return string[]
+local function as_list(v)
+	return type(v) == "table" and v or { v }
+end
+
+---Finder for file and directory paths matching the search, with the same regex,
+---smart-case and file filters as the content search. Directories are those
+---containing at least one listed file.
+---@param opts Rga.Config
+---@param ctx snacks.picker.finder.ctx
+---@return snacks.picker.finder.result
+local function names(opts, ctx)
+	local pattern, pargs = require("snacks").picker.util.parse(ctx.filter.search)
+	local roots = vim.tbl_map(vim.fs.normalize, opts.dirs or {}) ---@type string[]
+	local cwd = #roots == 0 and vim.fs.normalize(opts.cwd or vim.uv.cwd() or ".") or nil
+
+	local list = { "rga", "--files", opts.hidden and "--hidden" or "--no-hidden", "--glob=!.git", "--glob=!.bare" }
+	if opts.ignored then
+		list[#list + 1] = "--no-ignore"
+	end
+	if opts.follow then
+		list[#list + 1] = "-L"
+	end
+	for _, e in ipairs(opts.exclude or {}) do
+		vim.list_extend(list, { "-g", "!" .. e })
+	end
+	for _, g in ipairs(as_list(opts.glob)) do
+		vim.list_extend(list, { "-g", g })
+	end
+	for _, t in ipairs(as_list(opts.ft)) do
+		vim.list_extend(list, { "-t", t })
+	end
+	vim.list_extend(list, pargs)
+	vim.list_extend(list, roots)
+
+	local match = { "rga", "--color=never", "--smart-case" }
+	if opts.regex == false then
+		match[#match + 1] = "--fixed-strings"
+	end
+	vim.list_extend(match, pargs)
+	vim.list_extend(match, { "-e", pattern })
+
+	---@async
+	return function(cb)
+		-- each new directory (trailing "/") goes right before its first file
+		local paths, seen = {}, {} ---@type string[], table<string, boolean>
+		for _, file in ipairs(vim.split(run(list, { cwd = cwd, text = true }), "\n", { trimempty = true })) do
+			local dirs = {} ---@type string[]
+			local dir = vim.fs.dirname(file)
+			while dir ~= "." and dir ~= "/" and not seen[dir] and not vim.tbl_contains(roots, dir) do
+				seen[dir] = true
+				table.insert(dirs, 1, dir .. "/")
+				dir = vim.fs.dirname(dir)
+			end
+			vim.list_extend(paths, dirs)
+			paths[#paths + 1] = file
+		end
+		if #paths == 0 then
+			return
+		end
+		local stdin = table.concat(paths, "\n") .. "\n"
+		for _, path in
+			ipairs(vim.split(run(match, { cwd = cwd, stdin = stdin, text = true }), "\n", { trimempty = true }))
+		do
+			local dir = vim.endswith(path, "/")
+			path = dir and path:sub(1, -2) or path
+			-- directories are always previewed and opened like text files
+			cb({ text = path, file = path, cwd = cwd, dir = dir or nil, rga_kind = dir and "text" or nil })
+		end
+	end
+end
+
 ---snacks' grep finder, running `rga` instead of `rg` with the Rga.Config flags prepended to `args`.
+---With `names`, path matches from `names()` come first.
 ---@type snacks.picker.finder
 local function finder(opts, ctx)
 	-- grep asks ctx:opts() for its defaults (cmd = "rg"); swap in rga there
@@ -115,8 +219,17 @@ local function finder(opts, ctx)
 		end,
 	}, { __index = ctx })
 	opts = vim.deepcopy(opts) --[[@as Rga.Config]]
-	opts.args = vim.list_extend(vim.list_slice(opts.rga_args or {}), opts.args or {})
-	return require("snacks.picker.source.grep").grep(opts, proxy)
+	opts.args = vim.list_extend(vim.list_slice(opts._args or {}), opts.args or {})
+	local grep = require("snacks.picker.source.grep").grep(opts, proxy)
+	if not opts.names or ctx.filter.search == "" then
+		return grep
+	end
+	local paths = names(opts, ctx)
+	---@async
+	return function(cb)
+		paths(cb)
+		grep(cb)
+	end
 end
 
 ---Preview a match according to its kind: "text" with snacks' file preview,
@@ -142,7 +255,7 @@ local function preview(ctx)
 	-- not preview.cmd(): it merges stderr, where rga-preproc logs the adapter name
 	local cmd = { "rga-preproc" }
 	local opts = ctx.picker.opts --[[@as Rga.Config]]
-	vim.list_extend(cmd, opts.rga_args or {})
+	vim.list_extend(cmd, opts._args or {})
 	cmd[#cmd + 1] = path
 	vim.system(
 		cmd,
@@ -179,8 +292,8 @@ end
 ---@return snacks.Picker
 function M.rga(opts)
 	opts = vim.tbl_deep_extend("force", {}, defaults, opts or {})
-	opts.rga_args = rga_args(opts)
-	for _, key in ipairs({ "accurate", "nocache", "adapters", "config_file" }) do
+	opts._args = rga_args(opts)
+	for _, key in ipairs({ "accurate", "nocache", "adapters", "conf" }) do
 		opts[key] = nil
 	end
 	return require("snacks").picker.pick(vim.tbl_deep_extend("force", {
@@ -193,6 +306,11 @@ function M.rga(opts)
 		show_empty = true,
 		live = true,
 		supports_live = true,
+		toggles = { names = "n" },
+		win = {
+			input = { keys = { ["<a-n>"] = { "toggle_names", mode = { "i", "n" } } } },
+			list = { keys = { ["<a-n>"] = "toggle_names" } },
+		},
 	}, opts))
 end
 
