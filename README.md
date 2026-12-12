@@ -47,14 +47,14 @@ option, plus these rga options:
 | `accurate` | `boolean` | `--rga-accurate`: match files by mime type instead of extension (slower) |
 | `nocache` | `boolean` | `--rga-no-cache`: don't cache extracted text |
 | `adapters` | `string[]` | `--rga-adapters=a,b`: which adapters to use, in priority order. `{ "+mail" }` adds one, `{ "-pdf" }` removes one |
-| `config_file` | `string` | `--rga-config-file=<file>`: ripgrep-all config file (`~` is expanded) |
+| `conf` | `string` | `--rga-config-file=<file>`: ripgrep-all config file (`~` is expanded) |
 
 ```lua
 opts = {
   hidden = true,
   accurate = true,
   adapters = { "+mail" },
-  config_file = "~/.config/ripgrep_all/config.jsonc",
+  conf = "~/.config/ripgrep_all/config.jsonc",
 }
 ```
 
@@ -62,6 +62,15 @@ The flags are used for both searching and the converted-file preview. Other rga 
 still be passed through snacks' `args`, e.g. `args = { "--rga-max-archive-recursion=3" }`.
 They are added after the flags above. Don't set the same flag both ways: rga rejects a
 repeated `--rga-adapters`, for example.
+
+### Searching paths
+
+With `names = true`, or by pressing `<a-n>` in the picker, the search is also matched
+against file and directory paths, using the same regex, smart-case and file filters
+(`hidden`, `ignored`, `glob`, ...) as the content search. Path matches are listed first. A
+directory is found if it contains at least one searched file, so empty directories aren't.
+Files are previewed and opened like content matches: in Neovim if they're text, otherwise
+in your system viewer.
 
 The picker defaults to `regex = true` and `live = true`, like snacks' grep: the query is a
 regex, re-run as you type. Override either per call, e.g. `rga({ regex = false })` for a
@@ -89,9 +98,28 @@ confirming opens the file with `vim.ui.open()`.
 If a text file changes after the search so that the matched line moves, that match is treated
 as converted. Search again to refresh.
 
+## Known issues
+
+- In ripgrep-all 0.10.10, `nocache = true` (`--rga-no-cache`) makes every adapter fail with
+  "No cache?", so PDFs, archives and other converted files silently drop out of the search
+  and their preview shows an error. Plain text files are unaffected. Leave `nocache` off
+  until this is fixed upstream.
+
+- Closing the picker while a search is still running can raise `attempt to index field
+  'matcher' (a nil value)` from snacks.nvim. This is a race in snacks' picker, and its own
+  grep picker hits it too. It's harmless: dismiss it and carry on. Path search (`names`)
+  makes searches take longer, so you may see it a little more often with `names` on.
+
 ## Tests
 
 `make test` runs the [plenary](https://github.com/nvim-lua/plenary.nvim) specs in `tests/`,
 cloning plenary and snacks into `.deps/` on first run. To use existing checkouts instead:
 `make test PLENARY_DIR=~/.local/share/nvim/lazy/plenary.nvim SNACKS_DIR=~/.local/share/nvim/lazy/snacks.nvim`.
 Requires `rga` on `$PATH`.
+
+## Credits
+
+All the searching and converting is done by [ripgrep-all](https://github.com/phiresky/ripgrep-all)
+by [phiresky](https://github.com/phiresky), which builds on
+[ripgrep](https://github.com/BurntSushi/ripgrep). This plugin is only the Neovim front end,
+built on the [snacks.nvim](https://github.com/folke/snacks.nvim) picker.

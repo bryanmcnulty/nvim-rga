@@ -37,7 +37,8 @@ return {
       -- accurate = true, -- --rga-accurate: match by mime type (slower)
       -- nocache = true, -- --rga-no-cache: don't cache extracted text
       -- adapters = { "+mail" }, -- --rga-adapters: add/remove/reorder adapters
-      -- config_file = "~/.config/ripgrep_all/config.jsonc", -- --rga-config-file
+      -- conf = "~/.config/ripgrep_all/config.jsonc", -- --rga-config-file
+      -- names = true, -- also match file and directory paths (toggle: <a-n>)
       -- args = { "--rga-max-archive-recursion=3" }, -- any other rga arguments
     },
   },

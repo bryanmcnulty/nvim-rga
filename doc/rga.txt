@@ -37,12 +37,22 @@ converted-file preview.
     adapters     string[]  `--rga-adapters=a,b`: adapters to use, in
                            descending priority. "+name" adds one, "-name"
                            removes one.
-    config_file  string    `--rga-config-file=`: ripgrep-all config file. `~`
+    conf         string    `--rga-config-file=`: ripgrep-all config file. `~`
                            is expanded.
 
 Other rga flags can be given with the snacks `args` option. They are added
 after the flags above. Don't set the same flag both ways: rga rejects a
 repeated `--rga-adapters`, for example.
+
+                                                                  *rga-names*
+names    boolean   Also match the search against file and directory paths.
+                   Toggle it in the picker with <a-n>.
+
+Paths use the same regex, smart-case and file filters (`hidden`, `ignored`,
+`glob`, ...) as the content search, and are listed before content matches. A
+directory is found if it contains at least one searched file, so empty
+directories aren't. A path match on a file is classified by its contents (see
+|rga-kind|): text files open in Neovim, others with |vim.ui.open()|.
 
                                                                    *rga-kind*
 Each match is classified when it is first previewed or confirmed. The plugin
@@ -64,5 +74,22 @@ Like ripgrep, files with a UTF-8 or UTF-16 byte order mark are searched and
 previewed as decoded text. Other encodings (Latin-1, ...) are searched as raw
 bytes. UTF-16 without a BOM is skipped as binary; forcing it with `-E` is not
 supported.
+
+                                                           *rga-known-issues*
+In ripgrep-all 0.10.10, `nocache` (`--rga-no-cache`) makes every adapter fail
+with "No cache?", so converted files silently drop out of the search and their
+preview shows an error. Plain text files are unaffected. Leave `nocache` off
+until this is fixed upstream.
+
+Closing the picker while a search is still running can raise "attempt to
+index field 'matcher' (a nil value)" from snacks.nvim. This is a race in
+snacks' picker, and its own grep picker hits it too. It's harmless: dismiss
+it and carry on. |rga-names| makes searches take longer, so you may see it a
+little more often with `names` on.
+
+                                                                *rga-credits*
+All the searching and converting is done by ripgrep-all by phiresky,
+https://github.com/phiresky/ripgrep-all, which builds on ripgrep. This plugin
+is only the Neovim front end, built on the snacks.nvim picker.
 
  vim:tw=78:ts=8:ft=help:norl:
