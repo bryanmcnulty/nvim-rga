@@ -27,7 +27,7 @@ the converted text and confirming opens the file in your system viewer.
 
 ```lua
 {
-  "<user>/nvim-rga",
+  "bryanmcnulty/nvim-rga",
   dependencies = { "folke/snacks.nvim" },
   cmd = "Rga",
   keys = {

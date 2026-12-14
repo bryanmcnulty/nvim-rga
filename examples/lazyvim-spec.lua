@@ -1,6 +1,6 @@
 return {
   {
-    "<user>/nvim-rga",
+    "bryanmcnulty/nvim-rga",
     -- dir = "~/Data/nvim-rga", -- use a local checkout while developing
     dependencies = { "folke/snacks.nvim" },
     cmd = "Rga",
