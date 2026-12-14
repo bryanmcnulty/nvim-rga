@@ -125,7 +125,8 @@ nvim --headless --noplugin -u tests/minimal_init.lua -c "PlenaryBustedDirectory 
 
 To use existing checkouts instead, set `PLENARY_DIR` and `SNACKS_DIR`, e.g.
 `make test PLENARY_DIR=~/.local/share/nvim/lazy/plenary.nvim SNACKS_DIR=~/.local/share/nvim/lazy/snacks.nvim`.
-Requires `rga` and `git` on `$PATH`. The test fixtures (text, CRLF, BOM and UTF-16 files, a
+Requires `rga` and `git` on `$PATH`. CI (`.github/workflows/test.yml`) runs the suite on
+Linux, macOS and Windows with stable Neovim, plus Neovim 0.10 on Linux. The test fixtures (text, CRLF, BOM and UTF-16 files, a
 gzip archive, hidden and nested files) are generated in a temporary directory when the spec
 runs, from the table at the top of `tests/rga_spec.lua`.
 
