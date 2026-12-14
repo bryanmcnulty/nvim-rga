@@ -1,13 +1,14 @@
 local rga_hint = {
-	"brew install rga | pacman -S ripgrep-all | cargo install ripgrep-all",
+	"macOS: brew install rga | Windows: choco install ripgrep-all, or scoop install rga",
+	"Linux: pacman -S ripgrep-all, or cargo install ripgrep-all",
 	"Or a release binary: https://github.com/phiresky/ripgrep-all/releases",
 }
 
 -- Optional tools used by rga adapters: { executable, file types, install hint }
 local tools = {
-	{ "pdftotext", "PDF", "apt install poppler-utils | brew install poppler | pacman -S poppler" },
-	{ "pandoc", "docx/epub/odt/html", "apt/brew/pacman install pandoc" },
-	{ "ffmpeg", "audio/video metadata", "apt/brew/pacman install ffmpeg" },
+	{ "pdftotext", "PDF", "apt install poppler-utils | brew/pacman/choco install poppler" },
+	{ "pandoc", "docx/epub/odt/html", "apt/brew/pacman/choco install pandoc" },
+	{ "ffmpeg", "audio/video metadata", "apt/brew/pacman/choco install ffmpeg" },
 }
 
 return {

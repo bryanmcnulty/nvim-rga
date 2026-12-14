@@ -1,6 +1,39 @@
 local rga = require("rga")
 
-local fixtures = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fixtures"
+---Fixture files, path -> contents. Each covers an edge case of match classification,
+---encoding or path search; all contain "needle" except the path-only ones.
+---@type table<string, string>
+local FILES = {
+	["text.txt"] = "line1\nneedle text\n",
+	["crlf.txt"] = "line1\r\nneedle crlf\r\n",
+	["ünïcode.txt"] = "line1\nneedle unicode\n", -- non-ASCII path (io.open fails on Windows)
+	["long.txt"] = ("a"):rep(600) .. " needle long\n", -- rga truncates long lines
+	["utf8bom.txt"] = "\239\187\191needle utf8bom\n",
+	["utf16le.txt"] = "\255\254" .. ("line1\r\nneedle utf16\r\n"):gsub(".", "%0\0"),
+	["utf16be.txt"] = "\254\255" .. ("line1\nneedle utf16be\n"):gsub(".", "\0%0"),
+	[".hidden.txt"] = "needle hidden\n",
+	["dir-name/empty.txt"] = "",
+	["dir-name/sub/deep.txt"] = "",
+	-- gzip -n of "line1\nneedle gzip\n": a "converted" case needing no extra rga adapter tools
+	["archive.txt.gz"] = "\31\139\8\0\0\0\0\0\0\3\203\201\204\75\53\228\202\75\77\77\201\73\85\72\175\202\44\224\2\0\246\44\61\194\18\0\0\0",
+}
+
+---Write the fixtures to a fresh temp dir, which Neovim deletes on exit.
+---@return string dir real, normalized path: macOS's temp dir is behind a symlink, Windows' uses "\\"
+local function make_fixtures()
+	local dir = vim.fn.tempname()
+	for path, data in pairs(FILES) do
+		path = dir .. "/" .. path
+		vim.fn.mkdir(vim.fs.dirname(path), "p")
+		-- libuv, not io.open: io.open can't open non-ASCII paths (e.g. a user dir) on Windows
+		local fd = assert(vim.uv.fs_open(path, "w", 438))
+		assert(vim.uv.fs_write(fd, data))
+		vim.uv.fs_close(fd)
+	end
+	return vim.fs.normalize(assert(vim.uv.fs_realpath(dir)))
+end
+
+local fixtures = make_fixtures()
 
 ---Open the picker in the fixtures dir and wait for the search to finish, results or not.
 ---Closing a picker mid-search trips a snacks race, so tests always wait.
@@ -77,6 +110,7 @@ describe("rga", function()
 		local want = {
 			["text.txt"] = "text",
 			["crlf.txt"] = "text",
+			["ünïcode.txt"] = "text",
 			["long.txt"] = "text", -- rga truncates the line
 			["utf8bom.txt"] = "decoded",
 			["utf16le.txt"] = "decoded",

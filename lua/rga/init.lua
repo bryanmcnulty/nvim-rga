@@ -46,32 +46,42 @@ local BOMS = { ["\239\187\191"] = "utf-8", ["\255\254"] = "utf-16le", ["\254\255
 ---@return string[]? lines nil if the file can't be opened or is binary
 ---@return boolean? bom whether the file starts with a byte order mark
 local function read(path, max)
-	local f = io.open(path, "rb")
-	if not f then
+	-- libuv, not io.open: io.open can't open non-ASCII paths on Windows
+	local fd = vim.uv.fs_open(path, "r", 0)
+	if not fd then
 		return
 	end
-	local head = f:read(8192) or ""
+	local head = vim.uv.fs_read(fd, 8192, 0) or ""
 	local bom, enc
 	for b, e in pairs(BOMS) do
 		if vim.startswith(head, b) then
 			bom, enc = b, e
 		end
 	end
-	local lines
-	if enc and enc ~= "utf-8" then
-		local text = vim.iconv((head .. f:read("*a")):sub(#bom + 1), enc, "utf-8")
-		lines = text and vim.split(text, "\r?\n")
-	elseif not head:find("%z") then
-		lines = {}
-		f:seek("set", bom and #bom or 0)
-		for line in f:lines() do
-			lines[#lines + 1] = (line:gsub("\r$", ""))
-			if #lines == max then
-				break
-			end
-		end
+	local utf16 = enc and enc ~= "utf-8"
+	if not utf16 and head:find("%z") then
+		vim.uv.fs_close(fd)
+		return nil, bom ~= nil
 	end
-	f:close()
+	-- read on until `max` lines are complete; UTF-16 must be decoded whole
+	local chunks, size, newlines = { head }, #head, select(2, head:gsub("\n", ""))
+	while utf16 or not max or newlines < max do
+		local data = vim.uv.fs_read(fd, 65536, size)
+		if not data or data == "" then
+			break
+		end
+		chunks[#chunks + 1], size = data, size + #data
+		newlines = newlines + select(2, data:gsub("\n", ""))
+	end
+	vim.uv.fs_close(fd)
+	local text = table.concat(chunks):sub(bom and #bom + 1 or 1) ---@type string?
+	if utf16 then
+		text = vim.iconv(text --[[@as string]], enc, "utf-8")
+	end
+	local lines = text and vim.split(text, "\r?\n")
+	if lines and lines[#lines] == "" then
+		lines[#lines] = nil
+	end
 	return lines, bom ~= nil
 end
 
@@ -149,7 +159,9 @@ local function names(opts, ctx)
 	local roots = vim.tbl_map(vim.fs.normalize, opts.dirs or {}) ---@type string[]
 	local cwd = #roots == 0 and vim.fs.normalize(opts.cwd or vim.uv.cwd() or ".") or nil
 
-	local list = { "rga", "--files", opts.hidden and "--hidden" or "--no-hidden", "--glob=!.git", "--glob=!.bare" }
+	-- "/" separators on every platform: rg uses "\" on Windows
+	local list = { "rga", "--files", "--path-separator", "/", opts.hidden and "--hidden" or "--no-hidden" }
+	vim.list_extend(list, { "--glob=!.git", "--glob=!.bare" })
 	if opts.ignored then
 		list[#list + 1] = "--no-ignore"
 	end
@@ -182,7 +194,8 @@ local function names(opts, ctx)
 		for _, file in ipairs(vim.split(run(list, { cwd = cwd, text = true }), "\n", { trimempty = true })) do
 			local dirs = {} ---@type string[]
 			local dir = vim.fs.dirname(file)
-			while dir ~= "." and dir ~= "/" and not seen[dir] and not vim.tbl_contains(roots, dir) do
+			-- stop at the cwd ("."), a filesystem root ("/", "C:/") or a search root
+			while dir ~= "." and vim.fs.dirname(dir) ~= dir and not seen[dir] and not vim.tbl_contains(roots, dir) do
 				seen[dir] = true
 				table.insert(dirs, 1, dir .. "/")
 				dir = vim.fs.dirname(dir)

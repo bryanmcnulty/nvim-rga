@@ -16,10 +16,13 @@ the converted text and confirming opens the file in your system viewer.
 
 | Tool | Used for | Install |
 | --- | --- | --- |
-| `rga`, `rga-preproc` | everything | `brew install rga` / `pacman -S ripgrep-all` / `cargo install ripgrep-all`, or a [release binary](https://github.com/phiresky/ripgrep-all/releases) |
-| `pdftotext` | PDF | `apt install poppler-utils` / `brew install poppler` / `pacman -S poppler` |
-| `pandoc` | docx, epub, odt, html | `apt`/`brew`/`pacman` package `pandoc` |
-| `ffmpeg` | audio/video metadata | `apt`/`brew`/`pacman` package `ffmpeg` |
+| `rga`, `rga-preproc` | everything | macOS: `brew install rga`; Windows: `choco install ripgrep-all` or `scoop install rga`; Linux: `pacman -S ripgrep-all` or `cargo install ripgrep-all`; or a [release binary](https://github.com/phiresky/ripgrep-all/releases) |
+| `pdftotext` | PDF | `apt install poppler-utils` / `brew`, `pacman` or `choco install poppler` |
+| `pandoc` | docx, epub, odt, html | `apt`/`brew`/`pacman`/`choco` package `pandoc` |
+| `ffmpeg` | audio/video metadata | `apt`/`brew`/`pacman`/`choco` package `ffmpeg` |
+
+Works on Linux, macOS and Windows; on Windows, rga's README notes it may need the Visual C++
+redistributable (`VCRUNTIME140.dll`).
 
 `:checkhealth rga` reports anything missing, with the same hints.
 
@@ -112,10 +115,19 @@ as converted. Search again to refresh.
 
 ## Tests
 
-`make test` runs the [plenary](https://github.com/nvim-lua/plenary.nvim) specs in `tests/`,
-cloning plenary and snacks into `.deps/` on first run. To use existing checkouts instead:
+`make test` runs the [plenary](https://github.com/nvim-lua/plenary.nvim) specs in `tests/`.
+`tests/minimal_init.lua` clones plenary and snacks into `.deps/` with `git` on first run, so
+without `make` (e.g. on Windows) run the same command directly:
+
+```sh
+nvim --headless --noplugin -u tests/minimal_init.lua -c "PlenaryBustedDirectory tests/ { minimal_init = 'tests/minimal_init.lua', sequential = true }"
+```
+
+To use existing checkouts instead, set `PLENARY_DIR` and `SNACKS_DIR`, e.g.
 `make test PLENARY_DIR=~/.local/share/nvim/lazy/plenary.nvim SNACKS_DIR=~/.local/share/nvim/lazy/snacks.nvim`.
-Requires `rga` on `$PATH`.
+Requires `rga` and `git` on `$PATH`. The test fixtures (text, CRLF, BOM and UTF-16 files, a
+gzip archive, hidden and nested files) are generated in a temporary directory when the spec
+runs, from the table at the top of `tests/rga_spec.lua`.
 
 ## Credits
 
