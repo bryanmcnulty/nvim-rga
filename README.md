@@ -36,35 +36,26 @@ redistributable (`VCRUNTIME140.dll`).
   keys = {
     { "<leader>sA", function() require("rga").rga() end, desc = "Search with ripgrep-all" },
   },
-  opts = {}, -- snacks picker options and rga options, see below
+  opts = {}, -- snacks grep picker options and `names`, see below
 }
 ```
 
 ## Configuration
 
 `opts` (and the options passed to `require("rga").rga(opts)`) accept any snacks grep picker
-option, plus these rga options:
-
-| Option | Type | rga flag |
-| --- | --- | --- |
-| `accurate` | `boolean` | `--rga-accurate`: match files by mime type instead of extension (slower) |
-| `nocache` | `boolean` | `--rga-no-cache`: don't cache extracted text |
-| `adapters` | `string[]` | `--rga-adapters=a,b`: which adapters to use, in priority order. `{ "+mail" }` adds one, `{ "-pdf" }` removes one |
-| `conf` | `string` | `--rga-config-file=<file>`: ripgrep-all config file (`~` is expanded) |
+option, plus `names` (see [Searching paths](#searching-paths)). `args` (`string[]`) are
+passed to `rga` as flags, e.g.
+`{ "--rga-accurate", "--rga-adapters=+mail" }`, with no `~` expansion:
 
 ```lua
 opts = {
   hidden = true,
-  accurate = true,
-  adapters = { "+mail" },
-  conf = "~/.config/ripgrep_all/config.jsonc",
+  args = { "--rga-accurate", "--rga-adapters=+mail" },
 }
 ```
 
-The flags are used for both searching and the converted-file preview. Other rga flags can
-still be passed through snacks' `args`, e.g. `args = { "--rga-max-archive-recursion=3" }`.
-They are added after the flags above. Don't set the same flag both ways: rga rejects a
-repeated `--rga-adapters`, for example.
+`args` are used for both searching and the converted-file preview (`rga-preproc`), so keep
+them to `--rga-*` flags; plain rg flags may be rejected by `rga-preproc`.
 
 ### Searching paths
 
@@ -84,7 +75,8 @@ the previous defaults rather than merging with them.
 
 ## Usage
 
-`:Rga [query]` or `require("rga").rga(opts)`, where `opts` are snacks picker and rga options.
+`:Rga [query]` or `require("rga").rga(opts)`, where `opts` are snacks grep picker options
+and `names`.
 See `:help rga` and `:checkhealth rga`.
 
 [`examples/lazyvim-spec.lua`](examples/lazyvim-spec.lua) is a fuller LazyVim spec, including a
@@ -103,15 +95,18 @@ as converted. Search again to refresh.
 
 ## Known issues
 
-- In ripgrep-all 0.10.10, `nocache = true` (`--rga-no-cache`) makes every adapter fail with
+- In ripgrep-all 0.10.10, `--rga-no-cache` (in `args`) makes every adapter fail with
   "No cache?", so PDFs, archives and other converted files silently drop out of the search
-  and their preview shows an error. Plain text files are unaffected. Leave `nocache` off
+  and their preview shows an error. Plain text files are unaffected. Leave it out
   until this is fixed upstream.
 
 - Closing the picker while a search is still running can raise `attempt to index field
   'matcher' (a nil value)` from snacks.nvim. This is a race in snacks' picker, and its own
   grep picker hits it too. It's harmless: dismiss it and carry on. Path search (`names`)
   makes searches take longer, so you may see it a little more often with `names` on.
+
+- UTF-16 files (with a byte order mark) are searched, but their matches are treated as
+  converted: the preview is empty and confirming opens the file in your system viewer.
 
 ## Tests
 

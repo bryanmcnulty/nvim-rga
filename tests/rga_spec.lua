@@ -112,9 +112,9 @@ describe("rga", function()
 			["crlf.txt"] = "text",
 			["ünïcode.txt"] = "text",
 			["long.txt"] = "text", -- rga truncates the line
-			["utf8bom.txt"] = "decoded",
-			["utf16le.txt"] = "decoded",
-			["utf16be.txt"] = "decoded",
+			["utf8bom.txt"] = "text", -- ripgrep and readfile() both strip a UTF-8 BOM
+			["utf16le.txt"] = "converted", -- not decoded: binary to the plugin
+			["utf16be.txt"] = "converted",
 			["archive.txt.gz"] = "converted",
 		}
 		for file, kind in pairs(want) do
@@ -137,38 +137,16 @@ describe("rga", function()
 		assert.truthy(find(picker, ".hidden.txt"))
 	end)
 
-	it("translates Rga.Config into rga arguments", function()
+	it("passes args to rga", function()
 		-- no search is waited for: the config file doesn't exist, so rga would fail
-		picker = rga.rga({
-			search = "needle",
-			cwd = fixtures,
-			accurate = true,
-			nocache = true,
-			adapters = { "+mail", "-pdfpages" },
-			conf = "~/rga.json",
-		})
+		picker = rga.rga({ search = "needle", cwd = fixtures, args = { "--rga-config-file=/nonexistent" } })
 		vim.wait(2000, function()
 			return not picker:is_active()
 		end, 20)
-		assert.same({
-			"--rga-accurate",
-			"--rga-no-cache",
-			"--rga-adapters=+mail,-pdfpages",
-			"--rga-config-file=" .. vim.fn.expand("~/rga.json"),
-		}, picker.opts._args)
-		-- translated options don't leak into the snacks picker options
-		for _, key in ipairs({ "accurate", "nocache", "adapters", "conf" }) do
-			assert.is_nil(picker.opts[key], key)
-		end
+		assert.same({ "--rga-config-file=/nonexistent" }, picker.opts.args)
 	end)
 
-	it("lets rga() options override setup() and skips empty adapters", function()
-		rga.setup({ accurate = true, nocache = true })
-		picker = open({ accurate = false, adapters = {} })
-		assert.same({ "--rga-no-cache" }, picker.opts._args)
-	end)
-
-	it("passes Rga.Config flags to rga-preproc for the preview", function()
+	it("passes args to rga-preproc for the preview", function()
 		local orig, cmds = vim.system, {}
 		vim.system = function(cmd, ...)
 			if cmd[1] == "rga-preproc" then
@@ -176,21 +154,24 @@ describe("rga", function()
 			end
 			return orig(cmd, ...)
 		end
-		-- not nocache: rga 0.10.10's --rga-no-cache breaks every adapter
-		picker = open({ accurate = true })
+		-- not --rga-no-cache: rga 0.10.10 breaks every adapter with it
+		picker = open({ args = { "--rga-accurate", "--rga-adapters=+mail" } })
 		local line = preview_line(picker, "archive.txt.gz", "needle gzip")
 		vim.system = orig
 		assert.equals("needle gzip", line)
-		assert.same({ "rga-preproc", "--rga-accurate", fixtures .. "/archive.txt.gz" }, cmds[#cmds])
+		assert.same(
+			{ "rga-preproc", "--rga-accurate", "--rga-adapters=+mail", fixtures .. "/archive.txt.gz" },
+			cmds[#cmds]
+		)
 	end)
 
-	it("merges Rga.Config from setup() and passes it to rga", function()
-		rga.setup({ nocache = true })
+	it("merges args from setup() and passes them to rga", function()
+		rga.setup({ args = { "--rga-accurate" } })
 		picker = open()
-		assert.same({ "--rga-no-cache" }, picker.opts._args)
+		assert.same({ "--rga-accurate" }, picker.opts.args)
 		picker:close()
 		-- without the decompress adapter the gzip is not searched
-		picker = open({ adapters = { "-decompress" } })
+		picker = open({ args = { "--rga-adapters=-decompress" } })
 		assert.has_error(function()
 			find(picker, "archive.txt.gz")
 		end)
@@ -283,7 +264,7 @@ describe("rga", function()
 
 	it("classifies file path matches by their contents", function()
 		picker = open({ search = "utf16le|archive|text\\.txt", names = true })
-		local want = { ["utf16le.txt"] = "decoded", ["archive.txt.gz"] = "converted", ["text.txt"] = "text" }
+		local want = { ["utf16le.txt"] = "converted", ["archive.txt.gz"] = "converted", ["text.txt"] = "text" }
 		for file, kind in pairs(want) do
 			local _, idx = find(picker, file, true)
 			picker.list:move(idx, true)
@@ -293,9 +274,8 @@ describe("rga", function()
 	end)
 
 	it("previews file path matches from the top", function()
-		picker = open({ search = "utf16le|archive|text\\.txt", names = true })
+		picker = open({ search = "archive|text\\.txt", names = true })
 		assert.equals("line1", preview_line(picker, "text.txt", "line1", true))
-		assert.equals("line1", preview_line(picker, "utf16le.txt", "line1", true))
 		assert.equals("line1", preview_line(picker, "archive.txt.gz", "line1", true))
 	end)
 
@@ -336,24 +316,45 @@ describe("rga", function()
 		assert.equals("needle text", preview_line(picker, "text.txt", "needle text"))
 	end)
 
-	it("previews UTF-16 files decoded", function()
-		picker = open()
-		assert.equals("needle utf16", preview_line(picker, "utf16le.txt", "needle utf16"))
-	end)
-
 	it("previews converted files with rga-preproc", function()
 		picker = open()
 		assert.equals("needle gzip", preview_line(picker, "archive.txt.gz", "needle gzip"))
 	end)
 
+	it("kills a converted preview's rga-preproc when the preview moves on", function()
+		local orig, proc = vim.system, nil
+		vim.system = function(cmd, ...)
+			if cmd[1] ~= "rga-preproc" then
+				return orig(cmd, ...)
+			end
+			-- a slow rga-preproc stand-in that works on every OS
+			proc = orig({ vim.v.progpath, "--clean", "--headless", "-c", "sleep 10", "-c", "qa!" }, ...)
+			return proc
+		end
+		picker = open()
+		picker.list:move(select(2, find(picker, "archive.txt.gz")), true)
+		local started = vim.wait(2000, function()
+			return proc ~= nil
+		end, 20)
+		vim.system = orig
+		assert(started, "rga-preproc didn't start")
+		assert.equals("needle text", preview_line(picker, "text.txt", "needle text"))
+		assert(
+			vim.wait(2000, function()
+				return proc:is_closing()
+			end, 20),
+			"rga-preproc still running"
+		)
+	end)
+
 	it("jumps to text matches on confirm", function()
 		picker = open()
-		local _, idx = find(picker, "utf16le.txt")
+		local _, idx = find(picker, "text.txt")
 		picker.list:move(idx, true)
 		picker:action("confirm")
 		picker = nil
 		assert(vim.wait(2000, function()
-			return vim.endswith(vim.api.nvim_buf_get_name(0), "utf16le.txt")
+			return vim.endswith(vim.api.nvim_buf_get_name(0), "text.txt")
 		end, 20))
 		assert.same({ 2, 0 }, vim.api.nvim_win_get_cursor(0))
 		vim.cmd("bwipeout!")

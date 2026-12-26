@@ -13,36 +13,25 @@ line number refers to the converted text.
 
                                                                  *rga.setup()*
 require("rga").setup([{opts}])
-    Set default options: snacks picker options (any grep option works) and
+    Set default options: any snacks grep picker option and |rga-names|, see
     |rga-options|, e.g. >lua
-    require("rga").setup({ hidden = true, adapters = { "+mail" } })
+    require("rga").setup({ hidden = true, args = { "--rga-accurate" } })
 <   Optional; lazy.nvim calls it with the plugin spec's `opts`. Calling it
     again replaces the previous defaults rather than merging with them.
 
                                                                    *rga.rga()*
 require("rga").rga([{opts}])
-    Open the picker. {opts} are snacks picker options and
-    |rga-options| for this call; they override those from |rga.setup()|.
+    Open the picker. {opts} are snacks grep picker options and |rga-names|
+    for this call; they override those from |rga.setup()|.
     Like snacks' grep, the picker defaults to `regex = true` (the query is a
     regex) and `live = true` (re-run as you type). For a literal search: >lua
     require("rga").rga({ regex = false })
 <
                                                                *rga-options*
-Options that map to ripgrep-all flags. They are used for searching and for the
-converted-file preview.
-
-    accurate     boolean   `--rga-accurate`: match files by mime type instead
-                           of extension (slower).
-    nocache      boolean   `--rga-no-cache`: don't cache extracted text.
-    adapters     string[]  `--rga-adapters=a,b`: adapters to use, in
-                           descending priority. "+name" adds one, "-name"
-                           removes one.
-    conf         string    `--rga-config-file=`: ripgrep-all config file. `~`
-                           is expanded.
-
-Other rga flags can be given with the snacks `args` option. They are added
-after the flags above. Don't set the same flag both ways: rga rejects a
-repeated `--rga-adapters`, for example.
+The snacks `args` option is passed to `rga` and to `rga-preproc` for the
+converted-file preview, e.g. { "--rga-accurate", "--rga-adapters=+mail" }.
+There is no `~` expansion. Keep to `--rga-*` flags: plain rg flags may be
+rejected by `rga-preproc`.
 
                                                                   *rga-names*
 names    boolean   Also match the search against file and directory paths.
@@ -60,8 +49,6 @@ reads the file at the match's line number and checks whether the matched text
 is there:
 
     text        Found in the file: previewed in place, confirm jumps to it.
-    decoded     Found, but the file has a UTF-8/UTF-16 BOM: previewed as
-                decoded text, confirm jumps to it. See |rga-encoding|.
     converted   Not found, so an rga adapter extracted it (PDF, docx,
                 archive, ...): previewed as `rga-preproc` output, confirm
                 opens the file with |vim.ui.open()|.
@@ -70,15 +57,17 @@ If a text file changes after the search so that the matched line moves, that
 match is treated as converted. Search again to refresh.
 
                                                                *rga-encoding*
-Like ripgrep, files with a UTF-8 or UTF-16 byte order mark are searched and
-previewed as decoded text. Other encodings (Latin-1, ...) are searched as raw
-bytes. UTF-16 without a BOM is skipped as binary; forcing it with `-E` is not
-supported.
+Files with a UTF-8 byte order mark work like any text file. ripgrep also
+searches UTF-16 files that start with a byte order mark, but the plugin
+doesn't decode them: their matches are treated as converted, so the preview
+is empty (`rga-preproc` has no adapter for them) and confirm opens the file
+with |vim.ui.open()|. Other encodings (Latin-1, ...) are searched as raw
+bytes, and forcing one with `-E` is not supported.
 
                                                            *rga-known-issues*
-In ripgrep-all 0.10.10, `nocache` (`--rga-no-cache`) makes every adapter fail
+In ripgrep-all 0.10.10, `--rga-no-cache` (in `args`) makes every adapter fail
 with "No cache?", so converted files silently drop out of the search and their
-preview shows an error. Plain text files are unaffected. Leave `nocache` off
+preview shows an error. Plain text files are unaffected. Leave it out
 until this is fixed upstream.
 
 Closing the picker while a search is still running can raise "attempt to

@@ -28,18 +28,14 @@ return {
         desc = "Search selection with ripgrep-all",
       },
     },
-    -- Any snacks picker / grep option, or rga option. These apply to every rga search;
+    -- Any snacks grep picker option, or `names`. These apply to every rga search;
     -- options passed to `require("rga").rga({...})` override them per call.
     opts = {
       -- hidden = true, -- search hidden files
       -- ignored = true, -- search files ignored by .gitignore
       -- dirs = { "~/Documents" }, -- search these instead of the cwd
-      -- accurate = true, -- --rga-accurate: match by mime type (slower)
-      -- nocache = true, -- --rga-no-cache: don't cache extracted text
-      -- adapters = { "+mail" }, -- --rga-adapters: add/remove/reorder adapters
-      -- conf = "~/.config/ripgrep_all/config.jsonc", -- --rga-config-file
+      -- args = { "--rga-accurate", "--rga-adapters=+mail" }, -- rga flags (also used by the preview)
       -- names = true, -- also match file and directory paths (toggle: <a-n>)
-      -- args = { "--rga-max-archive-recursion=3" }, -- any other rga arguments
     },
   },
 }
